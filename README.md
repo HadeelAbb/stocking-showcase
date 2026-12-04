@@ -4,7 +4,9 @@
 
 > The codebase is private while the product is in development. **Reviewers can get access on request**: contact me via [LinkedIn](https://www.linkedin.com/in/hadeel-abbas/) or open an issue in this repo.
 
-🚧 **Status:** in active development. The first working slice (log in → see the bar's stock → update amounts) is done.
+**▶ Live demo: [stocking-bay.vercel.app](https://stocking-bay.vercel.app)** · log in as `owner@demo.test` or `worker@demo.test`, password `demo1234`. The demo resets every night.
+
+🚧 **Status:** in active development, with beta testing agreed with 2 venues. Owners can sign up, invite staff and manage roles; staff keep the bar's stock up to date. Version 1 targets Israel and makes one venue work end to end first.
 
 <img src="bar-stock.png" alt="Bar stock screen" width="320"> <img src="update-amount.png" alt="Updating an amount" width="320">
 
@@ -16,7 +18,10 @@ Bars track stock on paper or from memory. Items run out mid-shift, orders go out
 
 ## What works today
 
+- **Owner sign-up:** one step creates the owner, the business, its first venue and the venue's bar, in a single transaction.
 - **Roles:** worker, manager and owner. Each role includes everything below it; workers and managers see only their assigned venues, owners see all of them.
+- **Staff screen (owner):** invite people by email with a role and venues, resend or cancel invites, change a person's role or venues, deactivate and reactivate. Nobody can change their own role, and the last owner can't be removed.
+- **Invite emails** in English, Hebrew or Arabic (right to left for Hebrew and Arabic), sent as one-time links that expire after 7 days.
 - **Bar screen:** items grouped by category and type, with the total across locations (bar shelf + storage room). Items under today's threshold are flagged **Low** and listed first.
 - **Thresholds per day of the week**, e.g. 3 bottles Sunday–Wednesday and 6 Thursday–Saturday.
 - **A business day that runs past midnight:** 2am Saturday still counts as Friday night.
@@ -59,7 +64,26 @@ flowchart LR
 
 ## Tech stack
 
-Next.js 15 (App Router, Server Actions) · TypeScript · PostgreSQL · Drizzle ORM · Tailwind CSS · Vitest
+Next.js 15 (App Router, Server Actions) · TypeScript · PostgreSQL · Drizzle ORM · Tailwind CSS · Vitest · GitHub Actions · Docker · Vercel · Neon
+
+## Deployment and CI
+
+```
+git push
+  → GitHub Actions (every push):
+      lint · type check · unit tests
+      real Postgres: apply every migration, then load the demo data
+      build the production Docker image
+  → Vercel (pushes to main):
+      apply migrations to Neon → build → go live
+```
+
+> The CI and deployment workflows live in the private repository. **The workflow files and their run history can be shared on request.**
+
+- **CI:** three jobs run in parallel. A broken test, migration or Dockerfile shows as a red ✗ on the commit before it reaches the live site.
+- **Continuous deployment:** Vercel builds every push to `main` and applies pending migrations to the Neon database first, so the schema and the code go live together.
+- **Nightly demo reset:** a scheduled workflow reloads the demo data at 03:00 Israel time. The database address is a GitHub secret, never in the code.
+- **Docker:** a three-stage build (install → build → run) that ships only Next.js's standalone server and runs it as a non-root user.
 
 ## How a stock update works
 
@@ -72,19 +96,19 @@ Next.js 15 (App Router, Server Actions) · TypeScript · PostgreSQL · Drizzle O
 ## Design decisions
 
 - **Permissions are checked on the server for every action**, never only by hiding buttons in the UI.
-- **Row locking for concurrent saves.** Two bartenders saving the same item at the same moment are applied one after the other, and each log entry records the amount it actually replaced.
+- **Row locking for concurrent saves.** Two bartenders saving the same item at the same moment are applied one after the other, and each log entry records the amount it actually replaced. Role changes lock the business's memberships the same way, so two owners can't demote each other at the same moment.
 - **Consumption is derived, not entered:** previous amount + deliveries − current amount. Staff never type it, so it can't drift.
 - **Stock per location, total per item.** A bar can split stock between the shelf and a storage room.
 - **Sizes are separate items, grouped by type:** "Vodka 700ml" and "Vodka 1L" each have their own amount and threshold.
-- **Sessions:** the browser holds a random token in an http-only cookie; the database stores only its SHA-256 hash, so a leaked database row can't be used to log in.
+- **Sessions and invite links:** the browser or email holds a random token; the database stores only its SHA-256 hash, so a leaked database row can't be used to log in. Deactivated people's sessions stop working at once.
 - **Business rules are plain functions** (roles, amount validation, thresholds, business day), unit-tested without a database.
 
 ## Roadmap
 
 | Stage | Status |
 |---|---|
-| Login, venues, roles | ✅ Login and roles · ⬜ owner sign-up, inviting staff |
-| Items and stock updates | ✅ Done · ⬜ full count once per shift |
+| Sign-up, login, roles, staff | ✅ Sign-up, login, roles, staff screen · ⬜ accepting an invite |
+| Items, shelf and storage, end-of-shift count | ✅ Stock updates, change log, per-day thresholds · ⬜ item setup screen, shelf + storage, end-of-shift count |
 | Orders screen, suggested quantities, WhatsApp export | ⬜ |
 | Weekly shift schedule | ⬜ |
 | Deliveries: shift notifications, confirmation, missing/damaged alerts | ⬜ |
